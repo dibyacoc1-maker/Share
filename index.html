@@ -1,0 +1,336 @@
+
+<!DOCTYPE html>  
+<html lang="en">  
+<head>  
+  <meta charset="UTF-8">  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">  
+  <title>Temp Share - P2P File Sharing</title>  
+  <script src="https://cdn.tailwindcss.com"></script>  
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">  
+    
+  <!-- WebTorrent Library -->  
+  <script src="https://cdn.jsdelivr.net/npm/webtorrent@latest/webtorrent.min.js"></script>  
+  
+  <style>  
+    :root {  
+      --bg: #0f172a;  
+      --bg-secondary: #1e293b;  
+      --fg: #f1f5f9;  
+      --muted: #64748b;  
+      --accent: #38bdf8;  
+      --accent-glow: rgba(56, 189, 248, 0.3);  
+      --card: rgba(30, 41, 59, 0.8);  
+      --border: rgba(255, 255, 255, 0.1);  
+      --success: #34d399;  
+      --danger: #f87171;  
+      --warning: #fbbf24;  
+    }  
+    body { font-family: 'Space Grotesk', sans-serif; background: var(--bg); color: var(--fg); min-height: 100vh; }  
+    .bg-grid { background-image: radial-gradient(circle, rgba(56, 189, 248, 0.05) 1px, transparent 1px); background-size: 30px 30px; }  
+    .glass-card { background: var(--card); backdrop-filter: blur(10px); border: 1px solid var(--border); }  
+    .btn-primary { background: var(--accent); color: var(--bg); font-weight: 600; transition: all 0.2s; }  
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 5px 20px var(--accent-glow); }  
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }  
+    .btn-secondary { background: var(--bg-secondary); border: 1px solid var(--border); transition: all 0.2s; }  
+    .btn-secondary:hover { border-color: var(--accent); }  
+    .progress-bar { background: rgba(255,255,255,0.1); border-radius: 10px; overflow: hidden; }  
+    .progress-fill { background: linear-gradient(90deg, var(--accent), var(--success)); height: 100%; transition: width 0.2s; }  
+    .fade-in { animation: fadeIn 0.5s ease forwards; }  
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }  
+    .pulse { animation: pulse 2s infinite; }  
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }  
+      
+    /* Toggle Switch */  
+    .toggle-content { max-height: 0; overflow: hidden; transition: max-height 0.4s ease-out; }  
+    .toggle-content.open { max-height: 1000px; }  
+  </style>  
+</head>  
+<body class="bg-grid">  
+    
+  <div class="min-h-screen flex flex-col items-center p-4 py-10">  
+      
+    <!-- Header -->  
+    <div class="text-center mb-8 fade-in w-full max-w-lg">  
+      <div class="flex items-center justify-center gap-2 mb-2">  
+        <svg class="w-8 h-8 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>  
+        <h1 class="text-3xl font-bold">Temp Share</h1>  
+      </div>  
+      <p class="text-[var(--muted)] text-sm">Peer-to-Peer | No Server | No Signup | Unlimited Size</p>  
+    </div>  
+  
+    <!-- Main Container -->  
+    <div class="w-full max-w-lg space-y-6">  
+        
+      <!-- Upload Section -->  
+      <div id="upload-section" class="glass-card rounded-2xl p-6 fade-in">  
+        <h2 class="text-xl font-semibold mb-4 text-center">Create Share Link</h2>  
+          
+        <div id="drop-zone" class="border-2 border-dashed border-[var(--border)] rounded-xl p-8 text-center cursor-pointer hover:border-[var(--accent)] transition-colors mb-4">  
+          <input type="file" id="file-input" class="hidden">  
+          <svg class="w-10 h-10 mx-auto mb-3 text-[var(--muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>  
+          <p class="text-[var(--muted)]">Click or Drag File Here</p>  
+          <p id="file-name-display" class="hidden mt-2 text-[var(--accent)] font-medium truncate"></p>  
+        </div>  
+  
+        <button id="seed-btn" onclick="startSeeding()" disabled class="btn-primary w-full py-3 rounded-xl">  
+          Generate Link  
+        </button>  
+  
+        <!-- Status -->  
+        <div id="seed-status" class="hidden mt-4 text-center">  
+          <div class="flex items-center justify-center gap-2 text-[var(--success)]">  
+            <span class="w-2 h-2 bg-[var(--success)] rounded-full pulse"></span>  
+            <span class="text-sm">Seeding Active</span>  
+          </div>  
+          <p class="text-xs text-[var(--muted)] mt-1">Keep this tab open for others to download</p>  
+            
+          <div class="mt-4 bg-[var(--bg)] p-3 rounded-lg border border-[var(--border)]">  
+            <p class="text-xs text-[var(--muted)] mb-1">Share this Link:</p>  
+            <div class="flex gap-2">  
+              <input type="text" id="share-link" readonly class="flex-1 bg-transparent text-[var(--accent)] text-sm font-mono outline-none truncate">  
+              <button onclick="copyLink()" class="text-xs bg-[var(--bg-secondary)] px-2 py-1 rounded hover:bg-[var(--border)] transition-colors">Copy</button>  
+            </div>  
+          </div>  
+        </div>  
+      </div>  
+  
+      <!-- Download Section -->  
+      <div id="download-section" class="hidden glass-card rounded-2xl p-6 fade-in">  
+        <h2 class="text-xl font-semibold mb-2 text-center truncate" id="d-title">Downloading File...</h2>  
+          
+        <!-- Peers Info -->  
+        <div class="flex items-center justify-center gap-2 mb-4 text-sm text-[var(--muted)]">  
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>  
+          <span>Peers Connected: <span id="peer-count">0</span></span>  
+        </div>  
+  
+        <div class="progress-bar h-3 mb-2">  
+          <div id="d-progress" class="progress-fill" style="width: 0%"></div>  
+        </div>  
+          
+        <div class="flex justify-between text-xs text-[var(--muted)] mb-4">  
+          <span id="d-progress-text">0%</span>  
+          <span id="d-speed">0 KB/s</span>  
+        </div>  
+  
+        <div id="d-done" class="hidden text-center">  
+          <div class="text-[var(--success)] text-4xl mb-2">&#10003;</div>  
+          <p class="font-semibold mb-4">Download Complete!</p>  
+          <a id="save-btn" class="btn-primary inline-block px-6 py-2 rounded-lg cursor-pointer">Save File</a>  
+        </div>  
+          
+        <div id="d-waiting" class="text-center text-[var(--muted)] text-sm">  
+          <p class="pulse">Waiting for sender...</p>  
+          <p class="text-xs mt-1">(Sender must keep their tab open)</p>  
+        </div>  
+      </div>  
+  
+      <!-- ADVANTAGES & DISADVANTAGES SECTION -->  
+      <div class="glass-card rounded-2xl overflow-hidden fade-in">  
+        <button onclick="toggleInfo()" class="w-full p-4 flex items-center justify-between text-left hover:bg-[var(--bg-secondary)] transition-colors">  
+          <div class="flex items-center gap-2">  
+            <svg class="w-5 h-5 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>  
+            <span class="font-semibold">How it Works & Info</span>  
+          </div>  
+          <svg id="info-arrow" class="w-5 h-5 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>  
+        </button>  
+          
+        <div id="info-panel" class="toggle-content">  
+          <div class="p-6 pt-0 border-t border-[var(--border)] grid md:grid-cols-2 gap-4">  
+              
+            <!-- Advantages -->  
+            <div class="p-4 rounded-xl bg-[rgba(34,197,94,0.05)] border border-[rgba(34,197,94,0.2)]">  
+              <div class="flex items-center gap-2 mb-3 text-[var(--success)]">  
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>  
+                <h3 class="font-semibold text-[var(--fg)]">সুবিধা (Advantages)</h3>  
+              </div>  
+              <ul class="space-y-2 text-sm text-[var(--muted)]">  
+                <li class="flex items-start gap-2">  
+                  <span class="text-[var(--success)] mt-0.5">•</span>  
+                  <span><strong>সম্পূর্ণ বিনামূল্যে:</strong> কোনো হিডেন চার্জ নেই।</span>  
+                </li>  
+                <li class="flex items-start gap-2">  
+                  <span class="text-[var(--success)] mt-0.5">•</span>  
+                  <span><strong>কোনো সাইন আপ নেই:</strong> API Key বা একাউন্টের দরকার নেই।</span>  
+                </li>  
+                <li class="flex items-start gap-2">  
+                  <span class="text-[var(--success)] mt-0.5">•</span>  
+                  <span><strong>আনলিমিটেড সাইজ:</strong> যেকোনো সাইজের ফাইল পাঠাতে পারবেন।</span>  
+                </li>  
+                <li class="flex items-start gap-2">  
+                  <span class="text-[var(--success)] mt-0.5">•</span>  
+                  <span><strong>প্রাইভেসি:</strong> ফাইল কোনো সার্ভারে আপলোড হয় না, সরাসরি Peer-to-Peer যোগাযোগ।</span>  
+                </li>  
+              </ul>  
+            </div>  
+  
+            <!-- Disadvantages -->  
+            <div class="p-4 rounded-xl bg-[rgba(251,191,36,0.05)] border border-[rgba(251,191,36,0.2)]">  
+              <div class="flex items-center gap-2 mb-3 text-[var(--warning)]">  
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>  
+                <h3 class="font-semibold text-[var(--fg)]">অসুবিধা (Disadvantages)</h3>  
+              </div>  
+              <ul class="space-y-2 text-sm text-[var(--muted)]">  
+                <li class="flex items-start gap-2">  
+                  <span class="text-[var(--warning)] mt-0.5">•</span>  
+                  <span><strong>ট্যাব খোলা রাখতে হবে:</strong> ডাউনলোড শেষ না হওয়া পর্যন্ত আপনার ব্রাউজার বন্ধ করতে পারবেন না।</span>  
+                </li>  
+                <li class="flex items-start gap-2">  
+                  <span class="text-[var(--warning)] mt-0.5">•</span>  
+                  <span><strong>ইন্টারনেট লাগবে:</strong> আপনার ও রিসিভারের ইন্টারনেট দুটোই চালু থাকতে হবে।</span>  
+                </li>  
+                <li class="flex items-start gap-2">  
+                  <span class="text-[var(--warning)] mt-0.5">•</span>  
+                  <span><strong>স্পিড ভেদাভেদ:</strong> ডাউনলোড স্পিড আপনার আপলোড স্পিডের ওপর নির্ভর করবে।</span>  
+                </li>  
+              </ul>  
+            </div>  
+              
+          </div>  
+        </div>  
+      </div>  
+  
+    </div>  
+  
+    <!-- Footer -->  
+    <footer class="mt-10 text-center text-[var(--muted)] text-xs">  
+      Made by <span class="text-[var(--accent)] font-medium">Dibya Jyoti Mahanta</span>  
+    </footer>  
+  </div>  
+  
+  <script>  
+    // WebTorrent Client  
+    let client = new WebTorrent();  
+    let currentTorrent = null;  
+  
+    // Check URL on load  
+    window.onload = () => {  
+      const hash = new URLSearchParams(window.location.search).get('file');  
+      if (hash) {  
+        // It's a download request  
+        document.getElementById('upload-section').classList.add('hidden');  
+        document.getElementById('download-section').classList.remove('hidden');  
+        startDownload(hash);  
+      } else {  
+        // It's an upload request  
+        setupUploader();  
+      }  
+    };  
+  
+    // --- INFO TOGGLE ---  
+    function toggleInfo() {  
+      const panel = document.getElementById('info-panel');  
+      const arrow = document.getElementById('info-arrow');  
+      panel.classList.toggle('open');  
+      arrow.style.transform = panel.classList.contains('open') ? 'rotate(180deg)' : 'rotate(0)';  
+    }  
+  
+    // --- UPLOADER LOGIC ---  
+    function setupUploader() {  
+      const dropZone = document.getElementById('drop-zone');  
+      const fileInput = document.getElementById('file-input');  
+      const seedBtn = document.getElementById('seed-btn');  
+      const nameDisplay = document.getElementById('file-name-display');  
+  
+      // Click to open file dialog  
+      dropZone.onclick = () => fileInput.click();  
+  
+      // Drag & Drop  
+      dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('border-[var(--accent)]'); };  
+      dropZone.ondragleave = () => dropZone.classList.remove('border-[var(--accent)]');  
+      dropZone.ondrop = (e) => {  
+        e.preventDefault();  
+        dropZone.classList.remove('border-[var(--accent)]');  
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);  
+      };  
+  
+      fileInput.onchange = (e) => {  
+        if (e.target.files.length) handleFile(e.target.files[0]);  
+      };  
+  
+      window.handleFile = (file) => {  
+        currentTorrent = file;  
+        nameDisplay.textContent = file.name;  
+        nameDisplay.classList.remove('hidden');  
+        seedBtn.disabled = false;  
+      };  
+  
+      window.startSeeding = () => {  
+        if (!currentTorrent) return;  
+          
+        seedBtn.disabled = true;  
+        seedBtn.textContent = "Creating Link...";  
+  
+        client.seed(currentTorrent, { announce: ["wss://tracker.openwebtorrent.com", "wss://tracker.btorrent.xyz"] }, (torrent) => {  
+          // Success  
+          const link = `${window.location.origin}${window.location.pathname}?file=${torrent.infoHash}`;  
+            
+          document.getElementById('share-link').value = link;  
+          document.getElementById('seed-status').classList.remove('hidden');  
+          seedBtn.textContent = "Seeding Active";  
+            
+          // Auto Copy  
+          navigator.clipboard.writeText(link);  
+          alert("Link generated and copied to clipboard!");  
+        });  
+      };  
+    }  
+  
+    // --- DOWNLOADER LOGIC ---  
+    function startDownload(infoHash) {  
+      const magnetURI = `magnet:?xt=urn:btih:${infoHash}&tr=wss%3A%2F%2Ftracker.openwebtorrent.com&tr=wss%3A%2F%2Ftracker.btorrent.xyz`;  
+  
+      client.add(magnetURI, (torrent) => {  
+        document.getElementById('d-title').textContent = torrent.name;  
+        document.getElementById('d-waiting').classList.add('hidden');  
+  
+        // Progress Update  
+        torrent.on('download', () => {  
+          const percent = Math.round(torrent.progress * 100);  
+          document.getElementById('d-progress').style.width = percent + '%';  
+          document.getElementById('d-progress-text').textContent = percent + '%';  
+          document.getElementById('d-speed').textContent = formatSpeed(torrent.downloadSpeed);  
+          document.getElementById('peer-count').textContent = torrent.numPeers;  
+        });  
+  
+        // Done  
+        torrent.on('done', () => {  
+          document.getElementById('d-done').classList.remove('hidden');  
+          document.getElementById('d-speed').textContent = "Done";  
+            
+          // Prepare Save Button  
+          torrent.files[0].getBlobURL((err, url) => {  
+            if (err) return;  
+            const a = document.getElementById('save-btn');  
+            a.href = url;  
+            a.download = torrent.name;  
+          });  
+        });  
+          
+        // Wire Update (Peers)  
+        torrent.on('wire', () => {  
+           document.getElementById('peer-count').textContent = torrent.numPeers;  
+        });  
+      });  
+        
+      client.on('error', (err) => {  
+         console.error(err);  
+         document.getElementById('d-waiting').innerHTML = "<p class='text-[var(--danger)]'>Connection Error. Sender might be offline.</p>";  
+      });  
+    }  
+  
+    // --- HELPERS ---  
+    function formatSpeed(bytes) {  
+      if (bytes < 1024) return bytes + ' B/s';  
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB/s';  
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB/s';  
+    }  
+  
+    function copyLink() {  
+      const link = document.getElementById('share-link').value;  
+      navigator.clipboard.writeText(link);  
+      alert("Copied!");  
+    }  
+  </script>  
+</body>  
+</html>  
